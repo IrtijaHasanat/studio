@@ -10,8 +10,8 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { geminiEnhancedSummarization, type GeminiEnhancedSummarizationOutput, GeminiEnhancedSummarizationOutputSchema } from './gemini-enhanced-summarization';
-import { strategicExecution, StrategicExecutionOutput } from './strategic-execution';
+import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutputSchema, type GeminiEnhancedSummarizationOutput } from './gemini-enhanced-summarization';
+import { strategicExecution, StrategicExecutionOutputSchema, type StrategicExecutionOutput } from './strategic-execution';
 
 // Define schemas for tool input/output
 const SearchResultSchema = z.object({
@@ -53,9 +53,10 @@ export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyI
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
   oracleAnalysis: GeminiEnhancedSummarizationOutputSchema.describe('The initial trade analysis from the Oracle protocol.'),
-  executionPlan: StrategicExecutionOutput.optional().describe('The detailed trade execution plan.'),
+  executionPlan: StrategicExecutionOutputSchema.describe('The detailed execution plan for the trade.'),
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
+
 
 // Define the main flow
 export async function adaptiveSearchStrategy(
@@ -65,7 +66,7 @@ export async function adaptiveSearchStrategy(
   const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
   let oracleAnalysis: GeminiEnhancedSummarizationOutput;
-  let executionPlan: StrategicExecutionOutput | undefined = undefined;
+  let executionPlan: StrategicExecutionOutput;
   
   // Step 2: Get the initial analysis from the Oracle
   const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
@@ -76,21 +77,21 @@ export async function adaptiveSearchStrategy(
       .join('\n');
     
     try {
-      oracleAnalysis = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri, fileContent: input.fileContent });
+      oracleAnalysis = await geminiEnhancedSummarization({ aggregatedResults, query: input.query || '', photoDataUri: input.photoDataUri, fileContent: input.fileContent });
 
-      // Step 3: If the analysis is a trading decision, get the execution plan
-      const isTradeDecision = oracleAnalysis.decision && ['LONG', 'SHORT', 'STAND ASIDE'].includes(oracleAnalysis.decision.toUpperCase());
-      if (isTradeDecision) {
-         try {
-            executionPlan = await strategicExecution({ baseAnalysis: oracleAnalysis, aggregatedResults });
-         } catch(e: any) {
-            console.error("Error during strategic execution planning:", e);
-            // Don't fail the whole request, just proceed without a plan
-         }
-      }
+      // Step 3: Get the execution plan based on the Oracle's analysis
+      const analysisAsString = `
+        [Thesis]: ${oracleAnalysis.thesis}
+        [Decision]: ${oracleAnalysis.decision}
+        [Confidence]: ${oracleAnalysis.confidence}
+        [Entry]: ${oracleAnalysis.entry}
+        [Target]: ${oracleAnalysis.target}
+        [Invalidation]: ${oracleAnalysis.invalidation}
+      `;
+      executionPlan = await strategicExecution({ baseAnalysis: analysisAsString });
 
     } catch (e: any) {
-       console.error("Error during Gemini-enhanced summarization:", e);
+       console.error("Error during Gemini-enhanced processing:", e);
        // Re-throw the error to be caught by the API route
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
@@ -104,6 +105,14 @@ export async function adaptiveSearchStrategy(
         target: 'N/A',
         invalidation: 'N/A',
         summary: 'No initial search results, image, or file to summarize.',
+    };
+    executionPlan = {
+        riskRewardRatio: 'N/A',
+        positionSizing: 'N/A',
+        entryStrategy: 'N/A',
+        takeProfitStrategy: 'N/A',
+        stopLossStrategy: 'N/A',
+        alternativeStrategy: 'N/A',
     };
   }
 
