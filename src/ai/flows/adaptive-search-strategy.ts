@@ -10,7 +10,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutput } from './gemini-enhanced-summarization';
+import { geminiEnhancedSummarization, type GeminiEnhancedSummarizationOutput, GeminiEnhancedSummarizationOutputSchema } from './gemini-enhanced-summarization';
 import { strategicExecution, StrategicExecutionOutput } from './strategic-execution';
 
 // Define schemas for tool input/output
@@ -52,7 +52,7 @@ export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyI
 
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
-  oracleAnalysis: GeminiEnhancedSummarizationOutput.describe('The initial trade analysis from the Oracle protocol.'),
+  oracleAnalysis: GeminiEnhancedSummarizationOutputSchema.describe('The initial trade analysis from the Oracle protocol.'),
   executionPlan: StrategicExecutionOutput.optional().describe('The detailed trade execution plan.'),
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
