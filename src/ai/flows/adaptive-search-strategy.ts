@@ -1,9 +1,9 @@
 'use server';
 
 /**
- * @fileOverview A Genkit flow that adapts web search strategies based on Gemini-suggested recommendations.
+ * @fileOverview A Genkit flow that acts as a smart research agent.
  *
- * - adaptiveSearchStrategy - A function that orchestrates the adaptive search process.
+ * - adaptiveSearchStrategy - A function that orchestrates the research process.
  * - AdaptiveSearchStrategyInput - The input type for the adaptiveSearchStrategy function.
  * - AdaptiveSearchStrategyOutput - The return type for the adaptiveSearchStrategy function.
  */
@@ -11,76 +11,103 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
-const AdaptiveSearchStrategyInputSchema = z.object({
-  query: z.string().describe('The initial search query.'),
+// Define schemas for tool input/output
+const SearchDuckDuckGoInputSchema = z.object({
+  query: z.string().describe('The search query for DuckDuckGo.'),
 });
 
-export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
-
-const AdaptiveSearchStrategyOutputSchema = z.object({
-  results: z.string().describe('Aggregated search results and Gemini summaries.'),
+const SearchResultSchema = z.object({
+  Text: z.string(),
+  FirstURL: z.string(),
 });
 
-export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
+const SearchDuckDuckGoOutputSchema = z.array(SearchResultSchema);
 
-export async function adaptiveSearchStrategy(input: AdaptiveSearchStrategyInput): Promise<AdaptiveSearchStrategyOutput> {
-  return adaptiveSearchStrategyFlow(input);
-}
-
-const adaptiveSearchStrategyFlow = ai.defineFlow(
+// Define the tool for the AI to use
+const searchDuckDuckGo = ai.defineTool(
   {
-    name: 'adaptiveSearchStrategyFlow',
-    inputSchema: AdaptiveSearchStrategyInputSchema,
-    outputSchema: AdaptiveSearchStrategyOutputSchema,
+    name: 'searchDuckDuckGo',
+    description: 'Provides a list of search results from DuckDuckGo for a given query. Use this to find information on the web.',
+    inputSchema: SearchDuckDuckGoInputSchema,
+    outputSchema: SearchDuckDuckGoOutputSchema,
   },
   async input => {
-    let aggregatedResults = '';
-
-    // Initial web search using DuckDuckGo (or other public APIs)
-    aggregatedResults += `DuckDuckGo Results:\n${await fetchDuckDuckGoResults(input.query)}\n\n`;
-
-    const geminiPrompt = ai.definePrompt({
-      name: 'geminiSummaryPrompt',
-      input: {schema: z.object({query: z.string().describe('The search query.'), searchResults: z.string().describe('The aggregated search results.')})},
-      output: {schema: z.object({summary: z.string().describe('A summary of the search results.'), followUpSuggestions: z.array(z.string()).describe('Suggested follow-up searches.')})},
-      prompt: `Summarize the following search results for the query "{{query}}":\n\n{{searchResults}}\n\nAlso, suggest three follow-up searches to refine or expand the query.`,
-    });
-
-    const {output: geminiOutput} = await geminiPrompt({
-      query: input.query,
-      searchResults: aggregatedResults,
-    });
-    aggregatedResults += `\n\nGemini Summary:\n${geminiOutput?.summary}\n\n`;
-
-    // Adapt search strategy based on Gemini suggestions (example: fetch more results for suggested topics)
-    if (geminiOutput?.followUpSuggestions) {
-      aggregatedResults += `\n\nFollow-up Searches based on Gemini Suggestions:\n`;
-      for (const suggestion of geminiOutput.followUpSuggestions) {
-        aggregatedResults += `  - ${suggestion}:\n    ${await fetchDuckDuckGoResults(suggestion)}\n`;
+    try {
+      const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(input.query)}&format=json&no_redirect=1&no_html=1&skip_disambig=1`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        console.error(`DuckDuckGo API error! status: ${response.status}`);
+        return [];
       }
+      const data = await response.json();
+      const relevantInfo = (data.RelatedTopics || [])
+        .map((t: any) => ({
+          Text: t.Text,
+          FirstURL: t.FirstURL,
+        }))
+        .filter((t: any) => t.Text && t.FirstURL);
+      return relevantInfo.slice(0, 5);
+    } catch (error: any) {
+      console.error('Error fetching DuckDuckGo results:', error);
+      return [];
     }
-
-    return {results: aggregatedResults};
   }
 );
 
-async function fetchDuckDuckGoResults(query: string): Promise<string> {
-  try {
-    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_redirect=1&no_html=1&skip_disambig=1`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    const data = await response.json();
-    // Return a subset of information for brevity in the plain text display
-    const relevantInfo = (data.RelatedTopics || []).map((t: any) => ({
-      Text: t.Text,
-      FirstURL: t.FirstURL,
-    })).slice(0, 5); // Limit to first 5 results
-    
-    return JSON.stringify(relevantInfo, null, 2);
-  } catch (error: any) {
-    console.error('Error fetching DuckDuckGo results:', error);
-    return `Error fetching DuckDuckGo results: ${error.message}`;
+
+// Define schemas for the main flow
+const AdaptiveSearchStrategyInputSchema = z.object({
+  query: z.string().describe('The user\'s research request or question.'),
+});
+export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
+
+const AdaptiveSearchStrategyOutputSchema = z.object({
+  response: z.string().describe('A comprehensive, synthesized answer to the user\'s query, written in a conversational and helpful tone.'),
+  sources: z.array(SearchResultSchema).describe('A list of the web sources used to generate the response.'),
+});
+export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
+
+
+// Define the main prompt for the research agent
+const researchAgentPrompt = ai.definePrompt({
+  name: 'researchAgentPrompt',
+  tools: [searchDuckDuckGo],
+  input: {schema: AdaptiveSearchStrategyInputSchema},
+  output: {schema: AdaptiveSearchStrategyOutputSchema},
+  prompt: `You are a Smart Research Agent. Your goal is to provide a comprehensive, well-structured, and easy-to-understand answer to the user's request.
+
+  Here is the user's query: "{{query}}"
+
+  Follow these steps:
+  1.  **Understand the Query**: First, understand the user's core question or request.
+  2.  **Formulate a Plan**: Think about what information you need to answer the query. If the query requires current information or details from the web, decide on the search queries you will use.
+  3.  **Use Tools**: If you need to search, use the 'searchDuckDuckGo' tool. You can use it multiple times if needed to gather enough information.
+  4.  **Synthesize the Answer**: Once you have the information from your search results (or if you didn't need to search), synthesize it into a single, helpful response. Address the user directly. Do not just list the search results.
+  5.  **List Sources**: Compile a list of the sources you used from the tool's output. Only include sources you actually used to formulate your answer.
+
+  Provide the final output in the required JSON format.`,
+});
+
+
+// Define the main flow
+export async function adaptiveSearchStrategy(input: AdaptiveSearchStrategyInput): Promise<AdaptiveSearchStrategyOutput> {
+  const llmResponse = await researchAgentPrompt(input);
+  const output = llmResponse.output;
+
+  if (!output) {
+    throw new Error('The AI failed to generate a response.');
   }
+
+  // Extract sources used by the model
+  const sources: z.infer<typeof SearchResultSchema>[] = [];
+  llmResponse.actions.forEach(action => {
+    if (action.tool === 'searchDuckDuckGo' && action.output) {
+      sources.push(...action.output);
+    }
+  });
+
+  return {
+    response: output.response,
+    sources: sources,
+  };
 }
