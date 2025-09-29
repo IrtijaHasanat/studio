@@ -83,9 +83,8 @@ const researchAgentPrompt = ai.definePrompt({
   2.  **Formulate a Plan**: Think about what information you need to answer the query. If the query requires current information or details from the web, decide on the search queries you will use.
   3.  **Use Tools**: If you need to search, use the 'searchDuckDuckGo' tool. You can use it multiple times if needed to gather enough information.
   4.  **Synthesize the Answer**: Once you have the information from your search results (or if you didn't need to search), synthesize it into a single, helpful response. Address the user directly. Do not just list the search results.
-  5.  **List Sources**: Compile a list of the sources you used from the tool's output. Only include sources you actually used to formulate your answer.
 
-  Provide the final output in the required JSON format.`,
+  Your final output should be just the text response based on your research. Do not output JSON.`,
 });
 
 
@@ -102,7 +101,9 @@ export async function adaptiveSearchStrategy(input: AdaptiveSearchStrategyInput)
   const sources: z.infer<typeof SearchResultSchema>[] = [];
   for (const action of llmResponse.actions) {
     if (action.tool === 'searchDuckDuckGo' && action.output) {
-        sources.push(...(action.output as z.infer<typeof SearchDuckDuckGoOutputSchema>));
+        // Ensure action.output is treated as the correct type.
+        const toolOutput = action.output as z.infer<typeof SearchDuckDuckGoOutputSchema>;
+        sources.push(...toolOutput);
     }
   }
 
