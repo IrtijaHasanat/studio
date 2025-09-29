@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiKeyManager } from "@/components/api-key-manager";
 import { Loader2, Search } from "lucide-react";
 
@@ -12,9 +11,15 @@ type SearchResultItem = {
   FirstURL: string;
 };
 
+type FollowUpSearchResult = {
+  query: string;
+  results: SearchResultItem[];
+}
+
 type AgentResponse = {
-  response: string;
-  sources: SearchResultItem[];
+  initialResults: SearchResultItem[];
+  geminiSummary: string;
+  followUpSearches: FollowUpSearchResult[];
 };
 
 export function SearchContainer() {
@@ -40,7 +45,8 @@ export function SearchContainer() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.error || 'Search failed');
+        // Use the error message from the JSON response if available
+        throw new Error(data.error || `Request failed with status ${response.status}`);
       }
       
       setAgentResponse(data);
@@ -77,59 +83,33 @@ export function SearchContainer() {
               disabled={loading}
             >
               {loading ? <Loader2 className="animate-spin" /> : <Search />}
-              {loading ? "Researching..." : "Search"}
+              <span className="ml-2">{loading ? "Researching..." : "Search"}</span>
             </Button>
           </form>
 
-          <Card className="min-h-[400px] bg-secondary/20 border-dashed">
-            <CardContent className="p-4">
-              {!agentResponse && !loading && !error && (
+          <div className="min-h-[400px] bg-secondary/20 border-dashed rounded-lg p-4">
+            {!agentResponse && !loading && !error && (
                  <div className="flex justify-center items-center h-96 text-muted-foreground">
                     <p>Results will appear here.</p>
                  </div>
-              )}
-              {loading && (
-                <div className="flex justify-center items-center h-96 text-muted-foreground">
-                  <Loader2 className="animate-spin h-8 w-8 mr-4" />
-                  <p>Researching and synthesizing answer...</p>
-                </div>
-              )}
-              {error && (
-                <div className="p-4 rounded-lg min-h-[360px] bg-background/70 whitespace-pre-wrap font-code text-sm leading-relaxed text-destructive">
-                  {error}
-                </div>
-              )}
-              {agentResponse && !loading && (
-                <div className="space-y-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg">Agent Response</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-base leading-relaxed whitespace-pre-wrap">{agentResponse.response}</p>
-                    </CardContent>
-                  </Card>
-                  
-                  {agentResponse.sources.length > 0 && (
-                     <Card>
-                        <CardHeader>
-                          <CardTitle className="text-lg">Sources Consulted</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            <ul className="list-disc pl-5 space-y-1 text-sm">
-                              {agentResponse.sources.map((source, index) => (
-                                <li key={index}>
-                                  <a href={source.FirstURL} target="_blank" rel="noopener noreferrer" className="text-foreground hover:underline">{source.Text}</a>
-                                </li>
-                              ))}
-                            </ul>
-                        </CardContent>
-                      </Card>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            )}
+            {loading && (
+              <div className="flex justify-center items-center h-96 text-muted-foreground">
+                <Loader2 className="animate-spin h-8 w-8 mr-4" />
+                <p>Researching and synthesizing answer...</p>
+              </div>
+            )}
+            {error && (
+              <div className="p-4 rounded-lg min-h-[360px] bg-background/70 whitespace-pre-wrap font-mono text-sm leading-relaxed text-destructive">
+                {error}
+              </div>
+            )}
+            {agentResponse && !loading && (
+              <pre className="p-4 rounded-lg bg-background/70 whitespace-pre-wrap font-mono text-sm leading-relaxed">
+                {JSON.stringify(agentResponse, null, 2)}
+              </pre>
+            )}
+          </div>
         </main>
       </div>
     </div>

@@ -10,28 +10,18 @@ export async function POST(request: Request) {
     }
 
     const healthyKeys = getHealthyKeys();
+    const useGemini = healthyKeys.length > 0;
     
-    if (healthyKeys.length === 0) {
-      return NextResponse.json({ 
-        response: "I'm sorry, but there are no healthy Gemini API keys available at the moment. I can only perform web searches. Please add a valid API key to enable my full capabilities.",
-        sources: []
-      }, { status: 200 });
+    if (useGemini) {
+      process.env.GEMINI_API_KEY = healthyKeys[Math.floor(Math.random() * healthyKeys.length)];
     }
-      
-    // Use a random healthy key for this request
-    process.env.GEMINI_API_KEY = healthyKeys[Math.floor(Math.random() * healthyKeys.length)];
 
-    const result = await adaptiveSearchStrategy({ query });
+    const result = await adaptiveSearchStrategy({ query, useGemini });
     return NextResponse.json(result);
     
   } catch (error: any) {
     console.error('Search API error:', error);
-    const message = error.message?.includes('API key') 
-      ? 'An issue occurred with the Gemini API.' 
-      : (error.message || 'An unexpected error occurred during search.');
-    return NextResponse.json({ 
-      response: `An error occurred during your search:\n\n${message}`,
-      sources: []
-    }, { status: 500 });
+    // Propagate the actual error message from the flow
+    return NextResponse.json({ error: error.message || 'An unexpected error occurred during search.' }, { status: 500 });
   }
 }
