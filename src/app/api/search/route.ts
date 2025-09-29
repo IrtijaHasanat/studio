@@ -15,7 +15,6 @@ export async function POST(request: Request) {
     const result = await adaptiveSearchStrategy({
       query,
       useGemini,
-      geminiKeys: healthyKeys,
     });
     
     return NextResponse.json(result);
