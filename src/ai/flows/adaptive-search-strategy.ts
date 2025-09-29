@@ -45,6 +45,7 @@ async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchRes
 const AdaptiveSearchStrategyInputSchema = z.object({
   query: z.string().describe("The user's research request or question."),
   useGemini: z.boolean().describe("Whether to use Gemini for summarization and suggestions."),
+  photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
 });
 export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
 
@@ -64,20 +65,20 @@ export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategy
 export async function adaptiveSearchStrategy(
   input: AdaptiveSearchStrategyInput
 ): Promise<AdaptiveSearchStrategyOutput> {
-  // Step 1: Perform the initial search
-  const initialResults = await searchDuckDuckGo(input.query);
+  // Step 1: Perform the initial search only if there's a text query
+  const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
   let geminiSummary = 'Gemini summarization was not available.';
   let followUpSearchSuggestions: string[] = [];
 
   // Step 2: If Gemini is available, get summary and follow-up questions
-  if (input.useGemini && initialResults.length > 0) {
+  if (input.useGemini && (initialResults.length > 0 || input.photoDataUri)) {
     const aggregatedResults = initialResults
       .map(r => r.Text)
       .join('\n');
     
     try {
-      const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults });
+      const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri });
       geminiSummary = geminiResponse.summary;
       followUpSearchSuggestions = geminiResponse.followUpSearches;
     } catch (e: any) {
@@ -87,8 +88,8 @@ export async function adaptiveSearchStrategy(
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
 
-  } else if (input.useGemini && initialResults.length === 0) {
-    geminiSummary = 'No initial search results to summarize.';
+  } else if (input.useGemini && initialResults.length === 0 && !input.photoDataUri) {
+    geminiSummary = 'No initial search results or image to summarize.';
   }
 
 

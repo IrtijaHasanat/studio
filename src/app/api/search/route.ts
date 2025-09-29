@@ -4,9 +4,9 @@ import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   try {
-    const { query } = await request.json();
-    if (!query || typeof query !== 'string') {
-      return NextResponse.json({ error: 'Query is required.' }, { status: 400 });
+    const { query, photoDataUri } = await request.json();
+    if (!query && !photoDataUri) {
+      return NextResponse.json({ error: 'Query or image is required.' }, { status: 400 });
     }
 
     const healthyKeys = getHealthyKeys();
@@ -16,12 +16,12 @@ export async function POST(request: Request) {
       process.env.GEMINI_API_KEY = healthyKeys[Math.floor(Math.random() * healthyKeys.length)];
     }
 
-    const result = await adaptiveSearchStrategy({ query, useGemini });
+    const result = await adaptiveSearchStrategy({ query: query || '', useGemini, photoDataUri });
     return NextResponse.json(result);
     
-  } catch (error: any) {
+  } catch (error: any)
+   {
     console.error('Search API error:', error);
-    // Propagate the actual error message from the flow
     return NextResponse.json({ error: error.message || 'An unexpected error occurred during search.' }, { status: 500 });
   }
 }

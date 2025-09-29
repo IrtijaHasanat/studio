@@ -15,6 +15,8 @@ const GeminiEnhancedSummarizationInputSchema = z.object({
   aggregatedResults: z
     .string()
     .describe('The aggregated search results to summarize.'),
+  query: z.string().describe("The original user query."),
+  photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
 });
 export type GeminiEnhancedSummarizationInput = z.infer<typeof GeminiEnhancedSummarizationInputSchema>;
 
@@ -35,15 +37,23 @@ const geminiEnhancedSummarizationPrompt = ai.definePrompt({
   input: {schema: GeminiEnhancedSummarizationInputSchema},
   output: {schema: GeminiEnhancedSummarizationOutputSchema},
   prompt: `You are an expert summarizer and search query refiner.
-  Given the following aggregated search results, create a concise summary and suggest follow-up searches to refine the query.
+  Your task is to analyze the provided information and produce a concise summary and suggest relevant follow-up searches.
+  The information may include a user's text query, a collection of web search results, and/or an image.
+  
+  User Query: {{{query}}}
 
+  {{#if photoDataUri}}
+  Image:
+  {{media url=photoDataUri}}
+  {{/if}}
+
+  {{#if aggregatedResults}}
   Aggregated Search Results:
-  {{aggregatedResults}}
+  {{{aggregatedResults}}}
+  {{/if}}
 
-  Summary:
-  {{summary}}
-
-  Follow-up Searches: {{followUpSearches}}`,
+  Based on all the available information, generate a comprehensive summary. Then, suggest a few insightful follow-up search queries that would help the user explore the topic further.
+  `,
 });
 
 const geminiEnhancedSummarizationFlow = ai.defineFlow(
