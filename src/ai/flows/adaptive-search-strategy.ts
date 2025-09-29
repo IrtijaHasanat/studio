@@ -71,9 +71,11 @@ export async function adaptiveSearchStrategy(
 
   let geminiSummary = 'Gemini summarization was not available.';
   let followUpSearchSuggestions: string[] = [];
+  
+  // Step 2: If Gemini is available, and there is any content to process, get a summary.
+  const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
 
-  // Step 2: If Gemini is available, get summary and follow-up questions
-  if (input.useGemini && (initialResults.length > 0 || input.photoDataUri || input.fileContent)) {
+  if (input.useGemini && hasContentToProcess) {
     const aggregatedResults = initialResults
       .map(r => r.Text)
       .join('\n');
@@ -89,7 +91,7 @@ export async function adaptiveSearchStrategy(
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
 
-  } else if (input.useGemini && initialResults.length === 0 && !input.photoDataUri && !input.fileContent) {
+  } else if (input.useGemini && !hasContentToProcess) {
     geminiSummary = 'No initial search results, image, or file to summarize.';
   }
 
