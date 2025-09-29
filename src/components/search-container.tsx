@@ -20,11 +20,6 @@ type SearchResultItem = {
   FirstURL: string;
 };
 
-type FollowUpSearchResult = {
-  query: string;
-  results: SearchResultItem[];
-}
-
 type OracleResponse = {
   thesis: string;
   decision: string;
@@ -38,7 +33,6 @@ type OracleResponse = {
 type AgentResponse = {
   initialResults: SearchResultItem[];
   geminiSummary: OracleResponse;
-  followUpSearches: FollowUpSearchResult[];
 };
 
 const OracleResultDisplay = ({ result }: { result: OracleResponse }) => {
@@ -281,41 +275,13 @@ export function SearchContainer() {
             )}
             {agentResponse && !loading && (
               <Tabs defaultValue="summary" className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="summary">Gemini Analysis</TabsTrigger>
-                    <TabsTrigger value="follow-up">Follow-up</TabsTrigger>
                     <TabsTrigger value="initial-results">Web Results</TabsTrigger>
                 </TabsList>
                 <TabsContent value="summary">
                     <ScrollArea className="h-[550px] p-1">
                        <OracleResultDisplay result={agentResponse.geminiSummary} />
-                    </ScrollArea>
-                </TabsContent>
-                <TabsContent value="follow-up">
-                    <ScrollArea className="h-[550px] p-1">
-                      {agentResponse.followUpSearches.length > 0 ? (
-                        <ul className="space-y-4 p-4">
-                          {agentResponse.followUpSearches.map((search, index) => (
-                            <li key={index}>
-                              <h4 className="font-semibold text-sm">{search.query}</h4>
-                              {search.results.length > 0 ? (
-                                <ul className="mt-2 space-y-2 text-sm text-muted-foreground">
-                                  {search.results.map((res, i) => (
-                                    <li key={i} className="pl-4 border-l-2 border-primary/20">
-                                      <a href={res.FirstURL} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline">{res.FirstURL}</a>
-                                      <p className="mt-1">{res.Text}</p>
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p className="text-sm text-muted-foreground italic mt-1 pl-4">No instant results found.</p>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-sm text-muted-foreground p-4 text-center">No follow-up suggestions from Gemini.</p>
-                      )}
                     </ScrollArea>
                 </TabsContent>
                 <TabsContent value="initial-results">

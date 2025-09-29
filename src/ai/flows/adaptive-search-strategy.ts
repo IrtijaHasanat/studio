@@ -44,21 +44,25 @@ async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchRes
 // Define schemas for the main flow
 const AdaptiveSearchStrategyInputSchema = z.object({
   query: z.string().describe("The user's research request or question."),
-  useGemini: z.boolean().describe("Whether to use Gemini for summarization and suggestions."),
   photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
   fileContent: z.string().optional().describe("Text content extracted from an uploaded file."),
 });
 export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
 
-const FollowUpSearchResultSchema = z.object({
-  query: z.string(),
-  results: z.array(SearchResultSchema),
+const GeminiOutputSchema = z.object({
+    thesis: z.string(),
+    decision: z.string(),
+    confidence: z.string(),
+    entry: z.string(),
+    target: z.string(),
+    invalidation: z.string(),
+    summary: z.string().optional(),
 });
+
 
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
-  geminiSummary: z.string().describe('The Gemini-synthesized summary of the search results.'),
-  followUpSearches: z.array(FollowUpSearchResultSchema).describe('A list of suggested follow-up searches and their results.'),
+  geminiSummary: GeminiOutputSchema,
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
 
@@ -69,44 +73,39 @@ export async function adaptiveSearchStrategy(
   // Step 1: Perform the initial search only if there's a text query
   const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
-  let geminiSummary = 'Gemini summarization was not available.';
-  let followUpSearchSuggestions: string[] = [];
+  let geminiSummary: z.infer<typeof GeminiOutputSchema> = {
+      thesis: 'N/A',
+      decision: 'N/A',
+      confidence: 'N/A',
+      entry: 'N/A',
+      target: 'N/A',
+      invalidation: 'N/A',
+      summary: 'Gemini analysis was not available or not triggered.',
+  };
   
-  // Step 2: If Gemini is available, and there is any content to process, get a summary.
+  // Step 2: If there is any content to process, get a summary.
   const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
 
-  if (input.useGemini && hasContentToProcess) {
+  if (hasContentToProcess) {
     const aggregatedResults = initialResults
       .map(r => r.Text)
       .join('\n');
     
     try {
       const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri, fileContent: input.fileContent });
-      geminiSummary = geminiResponse.summary;
-      followUpSearchSuggestions = geminiResponse.followUpSearches;
+      geminiSummary = geminiResponse;
     } catch (e: any) {
        console.error("Error during Gemini-enhanced summarization:", e);
-       geminiSummary = "An error occurred while generating the summary.";
+       geminiSummary.summary = "An error occurred while generating the summary.";
        // Re-throw the error to be caught by the API route
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
-
-  } else if (input.useGemini && !hasContentToProcess) {
-    geminiSummary = 'No initial search results, image, or file to summarize.';
+  } else {
+    geminiSummary.summary = 'No initial search results, image, or file to summarize.';
   }
-
-
-  // Step 3: Perform searches for the follow-up questions
-  const followUpSearches = await Promise.all(
-    followUpSearchSuggestions.map(async (suggestion) => {
-      const results = await searchDuckDuckGo(suggestion);
-      return { query: suggestion, results };
-    })
-  );
 
   return {
     initialResults,
     geminiSummary,
-    followUpSearches,
   };
 }
