@@ -40,9 +40,8 @@ export async function POST(request: Request) {
     }
 
     const healthyKeys = getHealthyKeys();
-    const useGemini = healthyKeys.length > 0;
     
-    if (useGemini) {
+    if (healthyKeys.length > 0) {
       process.env.GEMINI_API_KEY = healthyKeys[Math.floor(Math.random() * healthyKeys.length)];
     }
 
@@ -61,7 +60,6 @@ export async function POST(request: Request) {
 
     const result = await adaptiveSearchStrategy({ 
         query: query || '', 
-        useGemini, 
         photoDataUri: imageUriForModel,
         fileContent: fileContent || undefined,
     });

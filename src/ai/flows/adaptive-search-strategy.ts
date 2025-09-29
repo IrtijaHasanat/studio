@@ -10,7 +10,8 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutputSchema, type GeminiEnhancedSummarizationOutput } from './gemini-enhanced-summarization';
+import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutputSchema } from './gemini-enhanced-summarization';
+import { strategicExecution, StrategicExecutionOutput } from './strategic-execution';
 
 // Define schemas for tool input/output
 const SearchResultSchema = z.object({
@@ -29,6 +30,7 @@ export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyI
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
   oracleAnalysis: GeminiEnhancedSummarizationOutputSchema.describe('The initial trade analysis from the Oracle protocol.'),
+  executionPlan: StrategicExecutionOutput.describe('The detailed execution and risk management plan.'),
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
 
@@ -40,7 +42,7 @@ export async function adaptiveSearchStrategy(
   // Step 1: Perform the initial search only if there's a text query
   const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
-  let oracleAnalysis: GeminiEnhancedSummarizationOutput;
+  let oracleAnalysis: z.infer<typeof GeminiEnhancedSummarizationOutputSchema>;
   
   // Step 2: Get the initial analysis from the Oracle
   const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
@@ -69,10 +71,14 @@ export async function adaptiveSearchStrategy(
         summary: 'No initial search results, image, or file to summarize.',
     };
   }
+  
+  // Step 3: Get the strategic execution plan
+  const executionPlan = await strategicExecution({ baseAnalysis: oracleAnalysis });
 
   return {
     initialResults,
     oracleAnalysis,
+    executionPlan,
   };
 }
 
