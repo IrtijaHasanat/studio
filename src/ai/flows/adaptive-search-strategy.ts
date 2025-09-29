@@ -10,7 +10,8 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { geminiEnhancedSummarization } from './gemini-enhanced-summarization';
+import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutput } from './gemini-enhanced-summarization';
+import { strategicExecution, StrategicExecutionOutput } from './strategic-execution';
 
 // Define schemas for tool input/output
 const SearchResultSchema = z.object({
@@ -49,20 +50,10 @@ const AdaptiveSearchStrategyInputSchema = z.object({
 });
 export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
 
-const GeminiOutputSchema = z.object({
-    thesis: z.string(),
-    decision: z.string(),
-    confidence: z.string(),
-    entry: z.string(),
-    target: z.string(),
-    invalidation: z.string(),
-    summary: z.string().optional(),
-});
-
-
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
-  geminiSummary: GeminiOutputSchema,
+  oracleAnalysis: GeminiEnhancedSummarizationOutput.describe('The initial trade analysis from the Oracle protocol.'),
+  executionPlan: StrategicExecutionOutput.optional().describe('The detailed trade execution plan.'),
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
 
@@ -73,17 +64,10 @@ export async function adaptiveSearchStrategy(
   // Step 1: Perform the initial search only if there's a text query
   const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
-  let geminiSummary: z.infer<typeof GeminiOutputSchema> = {
-      thesis: 'N/A',
-      decision: 'N/A',
-      confidence: 'N/A',
-      entry: 'N/A',
-      target: 'N/A',
-      invalidation: 'N/A',
-      summary: 'Gemini analysis was not available or not triggered.',
-  };
+  let oracleAnalysis: GeminiEnhancedSummarizationOutput;
+  let executionPlan: StrategicExecutionOutput | undefined = undefined;
   
-  // Step 2: If there is any content to process, get a summary.
+  // Step 2: Get the initial analysis from the Oracle
   const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
 
   if (hasContentToProcess) {
@@ -92,20 +76,40 @@ export async function adaptiveSearchStrategy(
       .join('\n');
     
     try {
-      const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri, fileContent: input.fileContent });
-      geminiSummary = geminiResponse;
+      oracleAnalysis = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri, fileContent: input.fileContent });
+
+      // Step 3: If the analysis is a trading decision, get the execution plan
+      const isTradeDecision = oracleAnalysis.decision && ['LONG', 'SHORT', 'STAND ASIDE'].includes(oracleAnalysis.decision.toUpperCase());
+      if (isTradeDecision) {
+         try {
+            executionPlan = await strategicExecution({ baseAnalysis: oracleAnalysis, aggregatedResults });
+         } catch(e: any) {
+            console.error("Error during strategic execution planning:", e);
+            // Don't fail the whole request, just proceed without a plan
+         }
+      }
+
     } catch (e: any) {
        console.error("Error during Gemini-enhanced summarization:", e);
-       geminiSummary.summary = "An error occurred while generating the summary.";
        // Re-throw the error to be caught by the API route
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
   } else {
-    geminiSummary.summary = 'No initial search results, image, or file to summarize.';
+    // This case should ideally not be hit if checks are done in the API route
+    oracleAnalysis = {
+        thesis: 'N/A',
+        decision: 'N/A',
+        confidence: 'N/A',
+        entry: 'N/A',
+        target: 'N/A',
+        invalidation: 'N/A',
+        summary: 'No initial search results, image, or file to summarize.',
+    };
   }
 
   return {
     initialResults,
-    geminiSummary,
+    oracleAnalysis,
+    executionPlan,
   };
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiKeyManager } from "@/components/api-key-manager";
-import { Loader2, Search, Upload, X, File, Image as ImageIcon, AlertTriangle } from "lucide-react";
+import { Loader2, Search, Upload, X, File, Image as ImageIcon, AlertTriangle, ChevronsRight, Target, ShieldX, Waypoints, Workflow, Repeat, Ratio } from "lucide-react";
 import {
   Tabs,
   TabsContent,
@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { StrategicExecutionOutput } from "@/ai/flows/strategic-execution";
 
 type SearchResultItem = {
   Text: string;
@@ -32,10 +33,11 @@ type OracleResponse = {
 
 type AgentResponse = {
   initialResults: SearchResultItem[];
-  geminiSummary: OracleResponse;
+  oracleAnalysis: OracleResponse;
+  executionPlan?: StrategicExecutionOutput;
 };
 
-const OracleResultDisplay = ({ result }: { result: OracleResponse }) => {
+const OracleResultDisplay = ({ result, plan }: { result: OracleResponse, plan?: StrategicExecutionOutput }) => {
   const isTradeDecision = result.decision && ['LONG', 'SHORT', 'STAND ASIDE'].includes(result.decision.toUpperCase());
 
   if (!isTradeDecision && result.summary) {
@@ -60,58 +62,124 @@ const OracleResultDisplay = ({ result }: { result: OracleResponse }) => {
                 This is a simulated AI analysis and not financial advice. Trading involves substantial risk, and you could lose your capital. Do your own research.
             </AlertDescription>
         </Alert>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">Decision</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className={`text-2xl font-bold ${decisionColor}`}>{result.decision || 'N/A'}</p>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">Confidence</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className="text-2xl font-bold">{result.confidence || 'N/A'}</p>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">Entry</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className="text-lg font-semibold">{result.entry || 'N/A'}</p>
-                </CardContent>
-            </Card>
-        </div>
+        
         <Card>
             <CardHeader>
-                <CardTitle className="text-lg">Thesis</CardTitle>
+                <CardTitle className="text-xl">Trade Idea</CardTitle>
+                <CardDescription>The core analysis from the Oracle protocol.</CardDescription>
             </CardHeader>
-            <CardContent>
-                <p className="text-muted-foreground">{result.thesis || 'No thesis provided.'}</p>
+            <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                    <Card className="pt-4">
+                        <CardHeader className="p-2">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Decision</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-2">
+                            <p className={`text-2xl font-bold ${decisionColor}`}>{result.decision || 'N/A'}</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="pt-4">
+                        <CardHeader className="p-2">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Confidence</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-2">
+                            <p className="text-2xl font-bold">{result.confidence || 'N/A'}</p>
+                        </CardContent>
+                    </Card>
+                    <Card className="pt-4">
+                        <CardHeader className="p-2">
+                            <CardTitle className="text-sm font-medium text-muted-foreground">Entry</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-2">
+                            <p className="text-lg font-semibold">{result.entry || 'N/A'}</p>
+                        </CardContent>
+                    </Card>
+                </div>
+                 <Card>
+                    <CardHeader>
+                        <CardTitle className="text-lg">Thesis</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-muted-foreground">{result.thesis || 'No thesis provided.'}</p>
+                    </CardContent>
+                </Card>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                           <Target className="h-5 w-5 text-green-500"/>
+                           <CardTitle className="text-lg text-green-500">Target</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="text-muted-foreground font-mono">{result.target || 'N/A'}</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                            <ShieldX className="h-5 w-5 text-red-500"/>
+                            <CardTitle className="text-lg text-red-500">Invalidation</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="text-muted-foreground font-mono">{result.invalidation || 'N/A'}</p>
+                        </CardContent>
+                    </Card>
+                </div>
             </CardContent>
         </Card>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        {plan && (
             <Card>
                 <CardHeader>
-                    <CardTitle className="text-lg text-green-500">Target</CardTitle>
+                    <CardTitle className="text-xl">Execution & Risk Plan</CardTitle>
+                    <CardDescription>A detailed plan for trade management from the Strategy protocol.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <p className="text-muted-foreground">{result.target || 'N/A'}</p>
+                <CardContent className="space-y-4">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                       <Card>
+                           <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                               <Ratio className="h-5 w-5 text-primary"/>
+                               <CardTitle className="text-md">Risk/Reward</CardTitle>
+                           </CardHeader>
+                           <CardContent><p className="font-semibold">{plan.riskToRewardRatio}</p></CardContent>
+                       </Card>
+                       <Card>
+                           <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                               <Waypoints className="h-5 w-5 text-primary"/>
+                               <CardTitle className="text-md">Position Sizing</CardTitle>
+                           </CardHeader>
+                           <CardContent><p className="text-sm">{plan.positionSizingModel}</p></CardContent>
+                       </Card>
+                   </div>
+                   <Card>
+                       <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                           <ChevronsRight className="h-5 w-5 text-primary"/>
+                           <CardTitle className="text-md">Entry Strategy</CardTitle>
+                       </CardHeader>
+                       <CardContent><p className="text-sm">{plan.entryStrategy}</p></CardContent>
+                   </Card>
+                   <Card>
+                       <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                           <Target className="h-5 w-5 text-green-500"/>
+                           <CardTitle className="text-md">Take-Profit Strategy</CardTitle>
+                       </CardHeader>
+                       <CardContent><p className="text-sm">{plan.takeProfitStrategy}</p></CardContent>
+                   </Card>
+                   <Card>
+                       <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                            <ShieldX className="h-5 w-5 text-red-500"/>
+                           <CardTitle className="text-md">Stop-Loss Strategy</CardTitle>
+                       </CardHeader>
+                       <CardContent><p className="text-sm">{plan.stopLossStrategy}</p></CardContent>
+                   </Card>
+                   <Card>
+                       <CardHeader className="flex flex-row items-center gap-2 space-y-0">
+                           <Repeat className="h-5 w-5 text-yellow-500"/>
+                           <CardTitle className="text-md">Alternative Strategy</CardTitle>
+                       </CardHeader>
+                       <CardContent><p className="text-sm">{plan.alternativeStrategy}</p></CardContent>
+                   </Card>
                 </CardContent>
             </Card>
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-lg text-red-500">Invalidation</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className="text-muted-foreground">{result.invalidation || 'N/A'}</p>
-                </CardContent>
-            </Card>
-        </div>
+        )}
     </div>
   );
 };
@@ -281,7 +349,7 @@ export function SearchContainer() {
                 </TabsList>
                 <TabsContent value="summary">
                     <ScrollArea className="h-[550px] p-1">
-                       <OracleResultDisplay result={agentResponse.geminiSummary} />
+                       <OracleResultDisplay result={agentResponse.oracleAnalysis} plan={agentResponse.executionPlan} />
                     </ScrollArea>
                 </TabsContent>
                 <TabsContent value="initial-results">

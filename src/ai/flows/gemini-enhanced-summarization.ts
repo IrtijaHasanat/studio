@@ -21,7 +21,7 @@ const GeminiEnhancedSummarizationInputSchema = z.object({
 });
 export type GeminiEnhancedSummarizationInput = z.infer<typeof GeminiEnhancedSummarizationInputSchema>;
 
-const GeminiEnhancedSummarizationOutputSchema = z.object({
+export const GeminiEnhancedSummarizationOutputSchema = z.object({
   thesis: z.string().describe("The core reasoning behind the trade decision."),
   decision: z.string().describe("A single word: LONG, SHORT, or STAND ASIDE."),
   confidence: z.string().describe("The confidence level of the decision, expressed as a percentage (e.g., '75%')."),
