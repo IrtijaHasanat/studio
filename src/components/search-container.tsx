@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiKeyManager } from "@/components/api-key-manager";
-import { Loader2, Search, Upload, X, File, Image as ImageIcon } from "lucide-react";
+import { Loader2, Search, Upload, X, File, Image as ImageIcon, AlertTriangle } from "lucide-react";
 import {
   Tabs,
   TabsContent,
@@ -12,9 +12,8 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import Image from "next/image";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type SearchResultItem = {
   Text: string;
@@ -26,11 +25,103 @@ type FollowUpSearchResult = {
   results: SearchResultItem[];
 }
 
+type OracleResponse = {
+  thesis: string;
+  decision: string;
+  confidence: string;
+  entry: string;
+  target: string;
+  invalidation: string;
+  summary?: string;
+}
+
 type AgentResponse = {
   initialResults: SearchResultItem[];
-  geminiSummary: string;
+  geminiSummary: OracleResponse;
   followUpSearches: FollowUpSearchResult[];
 };
+
+const OracleResultDisplay = ({ result }: { result: OracleResponse }) => {
+  const isTradeDecision = result.decision && ['LONG', 'SHORT', 'STAND ASIDE'].includes(result.decision.toUpperCase());
+
+  if (!isTradeDecision && result.summary) {
+    return (
+        <div className="p-4 rounded-lg bg-background/70 whitespace-pre-wrap text-sm leading-relaxed">
+            {result.summary}
+        </div>
+    );
+  }
+    
+  let decisionColor = "text-foreground";
+  if (result.decision?.toUpperCase() === 'LONG') decisionColor = "text-green-500";
+  if (result.decision?.toUpperCase() === 'SHORT') decisionColor = "text-red-500";
+  if (result.decision?.toUpperCase() === 'STAND ASIDE') decisionColor = "text-yellow-500";
+
+  return (
+    <div className="space-y-6">
+        <Alert variant="destructive" className="border-yellow-500/50 text-yellow-600 dark:border-yellow-500 [&>svg]:text-yellow-500">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Trading Is Risky</AlertTitle>
+            <AlertDescription>
+                This is a simulated AI analysis and not financial advice. Trading involves substantial risk, and you could lose your capital. Do your own research.
+            </AlertDescription>
+        </Alert>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Decision</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className={`text-2xl font-bold ${decisionColor}`}>{result.decision || 'N/A'}</p>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Confidence</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-2xl font-bold">{result.confidence || 'N/A'}</p>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Entry</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-lg font-semibold">{result.entry || 'N/A'}</p>
+                </CardContent>
+            </Card>
+        </div>
+        <Card>
+            <CardHeader>
+                <CardTitle className="text-lg">Thesis</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <p className="text-muted-foreground">{result.thesis || 'No thesis provided.'}</p>
+            </CardContent>
+        </Card>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg text-green-500">Target</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-muted-foreground">{result.target || 'N/A'}</p>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg text-red-500">Invalidation</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-muted-foreground">{result.invalidation || 'N/A'}</p>
+                </CardContent>
+            </Card>
+        </div>
+    </div>
+  );
+};
+
 
 export function SearchContainer() {
   const [query, setQuery] = useState("");
@@ -191,19 +282,17 @@ export function SearchContainer() {
             {agentResponse && !loading && (
               <Tabs defaultValue="summary" className="w-full">
                 <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="summary">Gemini Summary</TabsTrigger>
+                    <TabsTrigger value="summary">Gemini Analysis</TabsTrigger>
                     <TabsTrigger value="follow-up">Follow-up</TabsTrigger>
                     <TabsTrigger value="initial-results">Web Results</TabsTrigger>
                 </TabsList>
                 <TabsContent value="summary">
-                    <ScrollArea className="h-[400px] p-1">
-                        <div className="p-4 rounded-lg bg-background/70 whitespace-pre-wrap text-sm leading-relaxed">
-                            {agentResponse.geminiSummary}
-                        </div>
+                    <ScrollArea className="h-[550px] p-1">
+                       <OracleResultDisplay result={agentResponse.geminiSummary} />
                     </ScrollArea>
                 </TabsContent>
                 <TabsContent value="follow-up">
-                    <ScrollArea className="h-[400px] p-1">
+                    <ScrollArea className="h-[550px] p-1">
                       {agentResponse.followUpSearches.length > 0 ? (
                         <ul className="space-y-4 p-4">
                           {agentResponse.followUpSearches.map((search, index) => (
@@ -230,7 +319,7 @@ export function SearchContainer() {
                     </ScrollArea>
                 </TabsContent>
                 <TabsContent value="initial-results">
-                    <ScrollArea className="h-[400px] p-1">
+                    <ScrollArea className="h-[550px] p-1">
                       {agentResponse.initialResults.length > 0 ? (
                         <ul className="space-y-3 p-4">
                           {agentResponse.initialResults.map((result, index) => (
