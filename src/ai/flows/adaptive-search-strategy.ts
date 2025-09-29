@@ -13,7 +13,6 @@ import {z} from 'genkit';
 
 const AdaptiveSearchStrategyInputSchema = z.object({
   query: z.string().describe('The initial search query.'),
-  useGemini: z.boolean().default(false).describe('Whether to use Gemini for summarization and recommendations.'),
 });
 
 export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
@@ -40,27 +39,24 @@ const adaptiveSearchStrategyFlow = ai.defineFlow(
     // Initial web search using DuckDuckGo (or other public APIs)
     aggregatedResults += `DuckDuckGo Results:\n${await fetchDuckDuckGoResults(input.query)}\n\n`;
 
-    // Use Gemini for summarization and recommendations if enabled and keys are available
-    if (input.useGemini) {
-      const geminiPrompt = ai.definePrompt({
-        name: 'geminiSummaryPrompt',
-        input: {schema: z.object({query: z.string().describe('The search query.'), searchResults: z.string().describe('The aggregated search results.')})},
-        output: {schema: z.object({summary: z.string().describe('A summary of the search results.'), followUpSuggestions: z.array(z.string()).describe('Suggested follow-up searches.')})},
-        prompt: `Summarize the following search results for the query "{{query}}":\n\n{{searchResults}}\n\nAlso, suggest three follow-up searches to refine or expand the query.`,
-      });
+    const geminiPrompt = ai.definePrompt({
+      name: 'geminiSummaryPrompt',
+      input: {schema: z.object({query: z.string().describe('The search query.'), searchResults: z.string().describe('The aggregated search results.')})},
+      output: {schema: z.object({summary: z.string().describe('A summary of the search results.'), followUpSuggestions: z.array(z.string()).describe('Suggested follow-up searches.')})},
+      prompt: `Summarize the following search results for the query "{{query}}":\n\n{{searchResults}}\n\nAlso, suggest three follow-up searches to refine or expand the query.`,
+    });
 
-      const {output: geminiOutput} = await geminiPrompt({
-        query: input.query,
-        searchResults: aggregatedResults,
-      });
-      aggregatedResults += `\n\nGemini Summary:\n${geminiOutput?.summary}\n\n`;
+    const {output: geminiOutput} = await geminiPrompt({
+      query: input.query,
+      searchResults: aggregatedResults,
+    });
+    aggregatedResults += `\n\nGemini Summary:\n${geminiOutput?.summary}\n\n`;
 
-      // Adapt search strategy based on Gemini suggestions (example: fetch more results for suggested topics)
-      if (geminiOutput?.followUpSuggestions) {
-        aggregatedResults += `\n\nFollow-up Searches based on Gemini Suggestions:\n`;
-        for (const suggestion of geminiOutput.followUpSuggestions) {
-          aggregatedResults += `  - ${suggestion}:\n    ${await fetchDuckDuckGoResults(suggestion)}\n`;
-        }
+    // Adapt search strategy based on Gemini suggestions (example: fetch more results for suggested topics)
+    if (geminiOutput?.followUpSuggestions) {
+      aggregatedResults += `\n\nFollow-up Searches based on Gemini Suggestions:\n`;
+      for (const suggestion of geminiOutput.followUpSuggestions) {
+        aggregatedResults += `  - ${suggestion}:\n    ${await fetchDuckDuckGoResults(suggestion)}\n`;
       }
     }
 
@@ -76,7 +72,13 @@ async function fetchDuckDuckGoResults(query: string): Promise<string> {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     const data = await response.json();
-    return JSON.stringify(data, null, 2); // Format the JSON for readability
+    // Return a subset of information for brevity in the plain text display
+    const relevantInfo = (data.RelatedTopics || []).map((t: any) => ({
+      Text: t.Text,
+      FirstURL: t.FirstURL,
+    })).slice(0, 5); // Limit to first 5 results
+    
+    return JSON.stringify(relevantInfo, null, 2);
   } catch (error: any) {
     console.error('Error fetching DuckDuckGo results:', error);
     return `Error fetching DuckDuckGo results: ${error.message}`;
