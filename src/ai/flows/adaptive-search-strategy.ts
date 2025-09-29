@@ -73,7 +73,7 @@ const researchAgentPrompt = ai.definePrompt({
   name: 'researchAgentPrompt',
   tools: [searchDuckDuckGo],
   input: {schema: AdaptiveSearchStrategyInputSchema},
-  output: {schema: AdaptiveSearchStrategyOutputSchema},
+  output: {schema: z.object({ response: z.string() }) },
   prompt: `You are a Smart Research Agent. Your goal is to provide a comprehensive, well-structured, and easy-to-understand answer to the user's request.
 
   Here is the user's query: "{{query}}"
@@ -100,11 +100,11 @@ export async function adaptiveSearchStrategy(input: AdaptiveSearchStrategyInput)
 
   // Extract sources used by the model
   const sources: z.infer<typeof SearchResultSchema>[] = [];
-  llmResponse.actions.forEach(action => {
+  for (const action of llmResponse.actions) {
     if (action.tool === 'searchDuckDuckGo' && action.output) {
-      sources.push(...action.output);
+        sources.push(...(action.output as z.infer<typeof SearchDuckDuckGoOutputSchema>));
     }
-  });
+  }
 
   return {
     response: output.response,
