@@ -11,7 +11,6 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutputSchema } from './gemini-enhanced-summarization';
-import { strategicExecution, StrategicExecutionOutput } from './strategic-execution';
 
 // Define schemas for tool input/output
 const SearchResultSchema = z.object({
@@ -30,7 +29,6 @@ export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyI
 const AdaptiveSearchStrategyOutputSchema = z.object({
   initialResults: z.array(SearchResultSchema).describe('The initial search results from DuckDuckGo.'),
   oracleAnalysis: GeminiEnhancedSummarizationOutputSchema.describe('The initial trade analysis from the Oracle protocol.'),
-  executionPlan: StrategicExecutionOutput.describe('The detailed execution and risk management plan.'),
 });
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
 
@@ -72,13 +70,9 @@ export async function adaptiveSearchStrategy(
     };
   }
   
-  // Step 3: Get the strategic execution plan
-  const executionPlan = await strategicExecution({ baseAnalysis: oracleAnalysis });
-
   return {
     initialResults,
     oracleAnalysis,
-    executionPlan,
   };
 }
 
