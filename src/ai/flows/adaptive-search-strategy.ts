@@ -46,6 +46,7 @@ const AdaptiveSearchStrategyInputSchema = z.object({
   query: z.string().describe("The user's research request or question."),
   useGemini: z.boolean().describe("Whether to use Gemini for summarization and suggestions."),
   photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
+  fileContent: z.string().optional().describe("Text content extracted from an uploaded file."),
 });
 export type AdaptiveSearchStrategyInput = z.infer<typeof AdaptiveSearchStrategyInputSchema>;
 
@@ -72,13 +73,13 @@ export async function adaptiveSearchStrategy(
   let followUpSearchSuggestions: string[] = [];
 
   // Step 2: If Gemini is available, get summary and follow-up questions
-  if (input.useGemini && (initialResults.length > 0 || input.photoDataUri)) {
+  if (input.useGemini && (initialResults.length > 0 || input.photoDataUri || input.fileContent)) {
     const aggregatedResults = initialResults
       .map(r => r.Text)
       .join('\n');
     
     try {
-      const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri });
+      const geminiResponse = await geminiEnhancedSummarization({ aggregatedResults, query: input.query, photoDataUri: input.photoDataUri, fileContent: input.fileContent });
       geminiSummary = geminiResponse.summary;
       followUpSearchSuggestions = geminiResponse.followUpSearches;
     } catch (e: any) {
@@ -88,8 +89,8 @@ export async function adaptiveSearchStrategy(
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
 
-  } else if (input.useGemini && initialResults.length === 0 && !input.photoDataUri) {
-    geminiSummary = 'No initial search results or image to summarize.';
+  } else if (input.useGemini && initialResults.length === 0 && !input.photoDataUri && !input.fileContent) {
+    geminiSummary = 'No initial search results, image, or file to summarize.';
   }
 
 

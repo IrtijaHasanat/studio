@@ -17,6 +17,7 @@ const GeminiEnhancedSummarizationInputSchema = z.object({
     .describe('The aggregated search results to summarize.'),
   query: z.string().describe("The original user query."),
   photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
+  fileContent: z.string().optional().describe("Text content extracted from an uploaded file."),
 });
 export type GeminiEnhancedSummarizationInput = z.infer<typeof GeminiEnhancedSummarizationInputSchema>;
 
@@ -38,13 +39,18 @@ const geminiEnhancedSummarizationPrompt = ai.definePrompt({
   output: {schema: GeminiEnhancedSummarizationOutputSchema},
   prompt: `You are an expert summarizer and search query refiner.
   Your task is to analyze the provided information and produce a concise summary and suggest relevant follow-up searches.
-  The information may include a user's text query, a collection of web search results, and/or an image.
+  The information may include a user's text query, a collection of web search results, an image, and/or content from an uploaded file.
   
   User Query: {{{query}}}
 
   {{#if photoDataUri}}
   Image:
   {{media url=photoDataUri}}
+  {{/if}}
+
+  {{#if fileContent}}
+  Uploaded File Content:
+  {{{fileContent}}}
   {{/if}}
 
   {{#if aggregatedResults}}
