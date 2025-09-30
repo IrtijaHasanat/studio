@@ -1,4 +1,3 @@
-import { adaptiveSearchStrategy } from '@/ai/flows/adaptive-search-strategy';
 import { geminiEnhancedSummarization } from '@/ai/flows/gemini-enhanced-summarization';
 import { getHealthyKeys } from '@/lib/key-store';
 import { NextResponse } from 'next/server';
