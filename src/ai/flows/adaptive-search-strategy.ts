@@ -79,22 +79,34 @@ export async function adaptiveSearchStrategy(
 // Define the tool for the AI to use
 async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchResultSchema>[]> {
   try {
-    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_redirect=1&no_html=1&skip_disambig=1`;
+    // Using a more robust endpoint for JSON results.
+    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json`;
     const response = await fetch(url);
     if (!response.ok) {
       console.error(`DuckDuckGo API error! status: ${response.status}`);
+      // Return empty array on error to prevent crash
       return [];
     }
-    const data = await response.json();
+    
+    const text = await response.text();
+    // Check if the response is valid JSON before parsing
+    if (!text.trim().startsWith('{')) {
+        console.error('DuckDuckGo did not return JSON. Response body:', text);
+        return [];
+    }
+    
+    const data = JSON.parse(text);
+
     const relevantInfo = (data.RelatedTopics || [])
+      .filter((t: any) => t.Text && t.FirstURL)
       .map((t: any) => ({
         Text: t.Text,
         FirstURL: t.FirstURL,
-      }))
-      .filter((t: any) => t.Text && t.FirstURL);
+      }));
+      
     return relevantInfo.slice(0, 5);
   } catch (error: any) {
-    console.error('Error fetching DuckDuckGo results:', error);
-    return [];
+    console.error('Error fetching or parsing DuckDuckGo results:', error);
+    return []; // Return empty on any error
   }
 }
