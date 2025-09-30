@@ -47,7 +47,7 @@ export async function adaptiveSearchStrategy(
 
   if (hasContentToProcess) {
     const aggregatedResults = initialResults
-      .map(r => r.Text)
+      .map(r => `${r.Text} (${r.FirstURL})`)
       .join('\n');
     
     try {
@@ -79,41 +79,43 @@ export async function adaptiveSearchStrategy(
 // Define the tool for the AI to use
 async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchResultSchema>[]> {
   try {
-    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&pretty=0&no_html=1&skip_disambig=1`;
     const response = await fetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
       }
     });
 
     if (!response.ok) {
-      console.error(`DuckDuckGo scraping error! status: ${response.status}`);
+      console.error(`DuckDuckGo API error! Status: ${response.status}`);
       return [];
     }
 
-    const text = await response.text();
-    
-    // Basic regex to find search result links and titles from the HTML
-    // This is fragile but avoids needing a full parsing library.
-    const resultsRegex = /<a class="result__a" href="([^"]+)">([^<]+)<\/a>/g;
-    const results = [];
-    let match;
-    while ((match = resultsRegex.exec(text)) !== null) {
-      // The href is often a redirect, let's clean it.
-      const rawUrl = match[1];
-      const decodedUrl = decodeURIComponent(rawUrl);
-      const urlParams = new URLSearchParams(decodedUrl.substring(decodedUrl.indexOf('?')));
-      const finalUrl = urlParams.get('uddg') || rawUrl;
-
-      results.push({
-        Text: match[2].trim(),
-        FirstURL: finalUrl
-      });
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      console.error('DuckDuckGo did not return JSON. Response was:', await response.text());
+      return [];
     }
+    
+    const data = await response.json();
+
+    if (!data.Results || !Array.isArray(data.Results)) {
+      if (data.AbstractText) {
+         // Handle Instant Answers
+         return [{ Text: data.AbstractText, FirstURL: data.AbstractURL || '#' }];
+      }
+      return [];
+    }
+
+    // Map the results to our schema
+    const results = data.Results.map((item: any) => ({
+      Text: item.Text || 'No text available',
+      FirstURL: item.FirstURL || '#',
+    }));
       
     return results.slice(0, 5); // Return top 5 results
   } catch (error: any) {
     console.error('Error fetching or parsing DuckDuckGo results:', error);
-    return []; // Return empty on any error
+    return []; // Return empty on any error to prevent crashing the flow
   }
 }
