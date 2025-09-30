@@ -79,32 +79,39 @@ export async function adaptiveSearchStrategy(
 // Define the tool for the AI to use
 async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchResultSchema>[]> {
   try {
-    // Using a more robust endpoint for JSON results.
-    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json`;
-    const response = await fetch(url);
+    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+      }
+    });
+
     if (!response.ok) {
-      console.error(`DuckDuckGo API error! status: ${response.status}`);
-      // Return empty array on error to prevent crash
+      console.error(`DuckDuckGo scraping error! status: ${response.status}`);
       return [];
     }
-    
-    const text = await response.text();
-    // Check if the response is valid JSON before parsing
-    if (!text.trim().startsWith('{')) {
-        console.error('DuckDuckGo did not return JSON. Response body:', text);
-        return [];
-    }
-    
-    const data = JSON.parse(text);
 
-    const relevantInfo = (data.RelatedTopics || [])
-      .filter((t: any) => t.Text && t.FirstURL)
-      .map((t: any) => ({
-        Text: t.Text,
-        FirstURL: t.FirstURL,
-      }));
+    const text = await response.text();
+    
+    // Basic regex to find search result links and titles from the HTML
+    // This is fragile but avoids needing a full parsing library.
+    const resultsRegex = /<a class="result__a" href="([^"]+)">([^<]+)<\/a>/g;
+    const results = [];
+    let match;
+    while ((match = resultsRegex.exec(text)) !== null) {
+      // The href is often a redirect, let's clean it.
+      const rawUrl = match[1];
+      const decodedUrl = decodeURIComponent(rawUrl);
+      const urlParams = new URLSearchParams(decodedUrl.substring(decodedUrl.indexOf('?')));
+      const finalUrl = urlParams.get('uddg') || rawUrl;
+
+      results.push({
+        Text: match[2].trim(),
+        FirstURL: finalUrl
+      });
+    }
       
-    return relevantInfo.slice(0, 5);
+    return results.slice(0, 5); // Return top 5 results
   } catch (error: any) {
     console.error('Error fetching or parsing DuckDuckGo results:', error);
     return []; // Return empty on any error
