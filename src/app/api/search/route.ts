@@ -1,6 +1,10 @@
+
 import { geminiEnhancedSummarization } from '@/ai/flows/gemini-enhanced-summarization';
 import { getHealthyKeys } from '@/lib/key-store';
 import { NextResponse } from 'next/server';
+import mammoth from 'mammoth';
+import pdf from 'pdf-parse';
+
 
 // This function is now self-contained and can be called independently.
 async function searchDuckDuckGo(query: string): Promise<{ Text: string; FirstURL: string; }[]> {
@@ -20,7 +24,13 @@ async function searchDuckDuckGo(query: string): Promise<{ Text: string; FirstURL
 
     const contentType = response.headers.get('content-type');
     if (!contentType || !contentType.includes('application/json')) {
-      console.error('DuckDuckGo did not return JSON. Response was:', await response.text());
+      const text = await response.text();
+      console.error('DuckDuckGo did not return JSON. Response was:', text);
+      // Try to find an abstract in the HTML-like response as a last resort
+      const match = text.match(/<div class="[a-zA-Z0-9_]+">([^<]+)<\/div>/);
+      if (match && match[1]) {
+          return [{Text: match[1], FirstURL: '#'}];
+      }
       return [];
     }
     
@@ -53,13 +63,11 @@ async function extractTextFromDataUri(dataUri: string): Promise<string | null> {
         const buffer = Buffer.from(base64Data, 'base64');
 
         if (mimeType === 'application/pdf') {
-            const pdf = (await import('pdf-parse')).default;
             const data = await pdf(buffer);
             return data.text;
         } else if (mimeType.startsWith('text/')) {
             return buffer.toString('utf-8');
         } else if (mimeType.includes('document')) {
-            const mammoth = (await import('mammoth')).default;
             const result = await mammoth.extractRawText({ buffer });
             return result.value;
         }
