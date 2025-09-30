@@ -2,23 +2,21 @@
 
 /**
  * @fileOverview A Genkit flow that acts as a smart research agent.
- *
- * - adaptiveSearchStrategy - A function that orchestrates the research process.
- * - AdaptiveSearchStrategyInput - The input type for the adaptiveSearchStrategy function.
- * - AdaptiveSearchStrategyOutput - The return type for the adaptiveSearchStrategy function.
+ * THIS FLOW IS CURRENTLY NOT USED DIRECTLY BY THE API.
+ * The logic has been moved to the /api/search/route.ts to allow for
+ * searches to work even without a Gemini API key.
+ * This file is kept for future reference or more complex agentic workflows.
  */
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 import { geminiEnhancedSummarization, GeminiEnhancedSummarizationOutputSchema } from './gemini-enhanced-summarization';
 
-// Define schemas for tool input/output
 const SearchResultSchema = z.object({
   Text: z.string(),
   FirstURL: z.string(),
 });
 
-// Define schemas for the main flow
 const AdaptiveSearchStrategyInputSchema = z.object({
   query: z.string().describe("The user's research request or question."),
   photoDataUri: z.string().optional().describe("An optional photo of the subject, as a data URI."),
@@ -33,16 +31,13 @@ const AdaptiveSearchStrategyOutputSchema = z.object({
 export type AdaptiveSearchStrategyOutput = z.infer<typeof AdaptiveSearchStrategyOutputSchema>;
 
 
-// Define the main flow
 export async function adaptiveSearchStrategy(
   input: AdaptiveSearchStrategyInput
 ): Promise<AdaptiveSearchStrategyOutput> {
-  // Step 1: Perform the initial search only if there's a text query
   const initialResults = input.query ? await searchDuckDuckGo(input.query) : [];
 
   let oracleAnalysis: z.infer<typeof GeminiEnhancedSummarizationOutputSchema>;
   
-  // Step 2: Get the initial analysis from the Oracle
   const hasContentToProcess = input.query || initialResults.length > 0 || input.photoDataUri || input.fileContent;
 
   if (hasContentToProcess) {
@@ -54,11 +49,9 @@ export async function adaptiveSearchStrategy(
       oracleAnalysis = await geminiEnhancedSummarization({ aggregatedResults, query: input.query || '', photoDataUri: input.photoDataUri, fileContent: input.fileContent });
     } catch (e: any) {
        console.error("Error during Gemini-enhanced processing:", e);
-       // Re-throw the error to be caught by the API route
        throw new Error(e.message || "Failed to get response from Gemini.");
     }
   } else {
-    // This case should ideally not be hit if checks are done in the API route
     oracleAnalysis = {
         thesis: 'N/A',
         decision: 'N/A',
@@ -76,13 +69,11 @@ export async function adaptiveSearchStrategy(
   };
 }
 
-// Define the tool for the AI to use
 async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchResultSchema>[]> {
   try {
     const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&pretty=0&no_html=1&skip_disambig=1`;
     const response = await fetch(url, {
       headers: {
-        // Using a standard browser User-Agent to avoid being blocked.
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
       }
     });
@@ -102,21 +93,19 @@ async function searchDuckDuckGo(query: string): Promise<z.infer<typeof SearchRes
 
     if (!data.Results || !Array.isArray(data.Results)) {
       if (data.AbstractText) {
-         // Handle Instant Answers
          return [{ Text: data.AbstractText, FirstURL: data.AbstractURL || '#' }];
       }
       return [];
     }
 
-    // Map the results to our schema
     const results = data.Results.map((item: any) => ({
       Text: item.Text || 'No text available',
       FirstURL: item.FirstURL || '#',
     }));
       
-    return results.slice(0, 5); // Return top 5 results
+    return results.slice(0, 5);
   } catch (error: any) {
     console.error('Error fetching or parsing DuckDuckGo results:', error);
-    return []; // Return empty on any error to prevent crashing the flow
+    return [];
   }
 }
